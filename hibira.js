@@ -114,6 +114,18 @@ export function createChatClient(options = {}) {
     setLanguage: (language) => call('PUT', '/', { body: { language: language || null } }),
     /** Translates one message into language and returns it with the translation kept on it. */
     translate: (id, seq, language) => call('POST', `${conv(id)}/messages/${seq}/translations`, { body: { language } }).then((d) => d.message),
+    /** Starts a call (or returns the one in progress): { call, created }. Join it with joinCall() from '@hibira-io/chat-ui/calls'. */
+    startCall: (id, { video = false, metadata } = {}) => call('POST', `${conv(id)}/calls`, { body: { video, ...(metadata ? { metadata } : {}) } }),
+    /** The conversation's call in progress, or null. */
+    activeCall: (id, { signal } = {}) => call('GET', `${conv(id)}/calls`, { signal }).then((d) => d.call),
+    joinCall: (id, callId) => call('POST', `${conv(id)}/calls/${encodeURIComponent(callId)}/join`, { body: {} }),
+    declineCall: (id, callId) => call('POST', `${conv(id)}/calls/${encodeURIComponent(callId)}/decline`, { body: {} }),
+    leaveCall: (id, callId) => call('POST', `${conv(id)}/calls/${encodeURIComponent(callId)}/leave`, { body: {} }),
+    callTracks: (id, callId, body) => call('POST', `${conv(id)}/calls/${encodeURIComponent(callId)}/tracks`, { body }),
+    closeCallTracks: (id, callId, body) => call('POST', `${conv(id)}/calls/${encodeURIComponent(callId)}/tracks/close`, { body }),
+    renegotiate: (id, callId, answer) => call('PUT', `${conv(id)}/calls/${encodeURIComponent(callId)}/renegotiate`, { body: { session_description: answer } }),
+    callState: (id, callId, state) => call('PUT', `${conv(id)}/calls/${encodeURIComponent(callId)}/state`, { body: state }),
+    callHeartbeat: (id, callId) => call('POST', `${conv(id)}/calls/${encodeURIComponent(callId)}/heartbeat`, { body: {} }),
     /** Uploads a File or Blob; send its result in a message's attachments. */
     async upload(id, file, { name } = {}) {
       const fileName = name ?? file?.name ?? 'file';
@@ -140,7 +152,7 @@ export function inLanguage(message, language) {
 }
 
 /** Chat API events, sent to each member's user channel (pusher.signin). */
-export const CHAT_EVENTS = Object.freeze(['chat.message', 'chat.message_updated', 'chat.typing', 'chat.read', 'chat.conversation', 'chat.left', 'chat.deleted']);
+export const CHAT_EVENTS = Object.freeze(['chat.message', 'chat.message_updated', 'chat.typing', 'chat.read', 'chat.conversation', 'chat.left', 'chat.deleted', 'chat.call']);
 
 /**
  * Binds Chat API events on a signed-in pusher-js client; returns unbind.

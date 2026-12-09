@@ -127,6 +127,38 @@ const conversation = useChatConversation(client, 'trip-1', { pusher, me: userId,
 sees it (`text` is the translation, `original_text` the original). The
 translations come with the Chat add-ons; see the Chat API reference.
 
+**Voice and video calls.** Members of a conversation can call each other,
+one to one or up to 8 people. `@hibira-io/chat-ui/calls` does the WebRTC
+side in the browser (and on React Native with `react-native-webrtc`): it
+publishes the microphone and camera and plays the other participants as they
+join. Hibira keeps who is in the call and runs the media servers.
+
+```js
+import { startCall, joinCall, onCallEvents } from '@hibira-io/chat-ui/calls';
+
+// Ring the other members (they get chat.call, or a push when offline).
+const call = await startCall(client, 'trip-1', { pusher, video: true });
+
+// Or answer a call someone else started.
+onCallEvents(pusher, async ({ action, call: c }) => {
+  if (action === 'started' && c.started_by !== userId) showIncoming(c);
+});
+const answered = await joinCall(client, 'trip-1', callId, { pusher });
+
+call.on(() => {
+  me.srcObject = call.localStream;
+  for (const [user, stream] of call.remoteStreams) videoFor(user).srcObject = stream;
+});
+await call.setMuted(true);
+await call.setCamera(false);
+await call.leave();
+```
+
+`client.declineCall(id, callId)` declines, and `client.activeCall(id)` reads
+the call in progress. An ended call leaves a system message in the thread
+(`metadata.type: "call"`). Call minutes come with every Chat plan; see the
+Chat API reference.
+
 For a visitor who is not a member yet, your server can ask the Chat API for a
 token limited to one conversation (`POST /apps/{appId}/chat/tokens` with
 `conversation_id` and `join: true`); `createChatClient` uses it like any other
@@ -177,6 +209,10 @@ Dark mode follows `prefers-color-scheme`, or set `data-theme="dark"` / `"light"`
 - Links open only for `http:`, `https:`, `mailto:` and same-site paths, with `rel="noopener noreferrer"`.
 - Images render inline only from `origin` and `imageOrigins`; any other image becomes a plain link, so a message cannot make the page load third-party content.
 - Treat replies from your agent as untrusted text, like any customer message.
+
+## 中文摘要
+
+`@hibira-io/chat-ui` 提供 AI 客服／代理人聊天介面（Markdown、代理步驟、真人轉接），以及 Hibira Chat API 的用戶端。0.5.0 新增語音與視訊通話：`@hibira-io/chat-ui/calls` 的 `startCall()`、`joinCall()` 會發布麥克風與鏡頭並播放其他參與者，支援瀏覽器與 React Native（`react-native-webrtc`）。
 
 ## License
 
