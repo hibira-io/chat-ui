@@ -1,6 +1,6 @@
 {
   "name": "@hibira-io/chat-ui",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Agentic chat UI for support and AI agents over Hibira realtime channels: Markdown messages, agent steps, typed replies, follow-up suggestions and human handoff, and a client for the Hibira Chat API, for React",
   "keywords": [
     "chat",
@@ -46,6 +46,10 @@
       "types": "./hibira.d.ts",
       "default": "./hibira.js"
     },
+    "./calls": {
+      "types": "./calls.d.ts",
+      "default": "./calls.js"
+    },
     "./server": {
       "types": "./server.d.ts",
       "default": "./server.js"
@@ -65,6 +69,8 @@
     "types.d.ts",
     "hibira.js",
     "hibira.d.ts",
+    "calls.js",
+    "calls.d.ts",
     "react.js",
     "react.d.ts",
     "server.js",

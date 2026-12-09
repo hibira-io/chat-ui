@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- Voice and video calls (Hibira Chat API): `@hibira-io/chat-ui/calls` with
+  `startCall()`, `joinCall()` and `onCallEvents()`. A call session publishes
+  the microphone and camera, subscribes to the other participants by user
+  ID as they join and leave, and offers `setMuted()`, `setCamera()` and
+  `leave()`. Works with the browser's WebRTC or `react-native-webrtc`
+  (`rtc` option).
+- The client gains `startCall`, `activeCall`, `joinCall`, `declineCall`,
+  `leaveCall`, `callTracks`, `closeCallTracks`, `renegotiate`, `callState`
+  and `callHeartbeat`; `CHAT_EVENTS` includes `chat.call`, which
+  `chatConversation()` passes to `onEvent`.
+
 ## 0.4.0
 
 - Translation (Hibira Chat API): `client.setLanguage(tag)` and `client.me()`

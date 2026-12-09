@@ -31,3 +31,13 @@ chat.send('trip', { text: 'hi' }).then((r) => {
 const cc = chatConversation(chat, 'trip', { me: 'ann' });
 createElement(Chat, { conversation: cc, me: 'ann' });
 export const useIt = () => useChatConversation(chat, 'trip', { me: 'ann' });
+
+import { joinCall, startCall, onCallEvents, type CallSession } from '@hibira-io/chat-ui/calls';
+chat.startCall('trip', { video: true }).then(async ({ call }) => {
+  const s: CallSession = await joinCall(chat, 'trip', call.id, { video: true });
+  s.on((x) => x.participants().map((p) => p.user_id));
+  await s.setMuted(true);
+  await s.leave();
+});
+startCall(chat, 'trip');
+onCallEvents(null, (e) => e.call.end_reason);
