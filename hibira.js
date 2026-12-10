@@ -100,6 +100,13 @@ export function createChatClient(options = {}) {
     send: (id, message) => call('POST', `${conv(id)}/messages`, { body: typeof message === 'string' ? { text: message } : message }),
     edit: (id, seq, change) => call('PUT', `${conv(id)}/messages/${seq}`, { body: typeof change === 'string' ? { text: change } : change }).then((d) => d.message),
     remove: (id, seq) => call('DELETE', `${conv(id)}/messages/${seq}`).then((d) => d.message),
+    /** Pins a message for everyone in the conversation (at most 50 pinned). */
+    pin: (id, seq) => call('POST', `${conv(id)}/messages/${seq}/pin`, { body: {} }).then((d) => d.message),
+    unpin: (id, seq) => call('DELETE', `${conv(id)}/messages/${seq}/pin`).then((d) => d.message),
+    /** The conversation's pinned messages, newest pin first. */
+    pins: (id, { signal } = {}) => call('GET', `${conv(id)}/pins`, { signal }).then((d) => d.messages ?? []),
+    /** Sends a copy of a message (text and files) from another conversation the user is in. */
+    forward: (id, from, seq, extra = {}) => call('POST', `${conv(id)}/messages`, { body: { ...extra, forward: { conversation: from, seq } } }),
     react: (id, seq, emoji, on = true) =>
       (on
         ? call('POST', `${conv(id)}/messages/${seq}/reactions`, { body: { emoji } })
@@ -190,7 +197,7 @@ export function chatConversation(client, id, options = {}) {
       client.messages(id, after ? { after, signal } : { last: 50, signal }).then((d) =>
         options.language && Array.isArray(d?.messages) ? { ...d, messages: d.messages.map((m) => inLanguage(m, options.language)) } : d,
       ),
-    send: (text) => client.send(id, { text }),
+    send: (text, extra) => client.send(id, { ...(extra ?? {}), text }),
   });
   const start = conversation.start;
   let unbind = () => {};

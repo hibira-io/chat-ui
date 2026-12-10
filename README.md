@@ -106,6 +106,23 @@ The client does the rest of the API as the token's user: `conversations()`
 `report()` and `upload(id, file)` (presigned, up to 25 MB). Edits, deletes and
 reactions from other members update the thread live through `pusher.user`.
 
+Replies, mentions, pins, forwards and link previews:
+
+```js
+await client.send(id, { text: 'Gate 4, see you there', reply_to: 12, mentions: ['bo'] });
+await client.pin(id, 12);            // unpin(id, 12); pins(id) lists them
+await client.forward(id, 'other-conversation', 7); // copies text and files
+await client.send(id, { text: 'https://example.com', link_preview: false });
+```
+
+A reply carries `reply_to` (the quoted message as it is now: `name`, `text`,
+`deleted`), a mention notifies the member even when their push setting is
+offline-only, and the first link gets `links[0]` (`title`, `description`,
+`image`, `site`) a moment after sending. `<ChatThread>` shows quotes (a click
+scrolls to the original), link cards, "Pinned" and "Forwarded from" marks,
+and a reply button on each message; `onSend(text, { reply_to })` receives the
+quoted seq (`replies={false}` hides the button).
+
 The thread shows what the Chat API stores: system messages (`kind: "system"`,
 such as "Bo joined") as a centered line, withdrawn messages as removed, an
 "edited" mark, reactions, attachments as download links, and internal notes
@@ -212,7 +229,7 @@ Dark mode follows `prefers-color-scheme`, or set `data-theme="dark"` / `"light"`
 
 ## 中文摘要
 
-`@hibira-io/chat-ui` 提供 AI 客服／代理人聊天介面（Markdown、代理步驟、真人轉接），以及 Hibira Chat API 的用戶端。0.5.0 新增語音與視訊通話：`@hibira-io/chat-ui/calls` 的 `startCall()`、`joinCall()` 會發布麥克風與鏡頭並播放其他參與者，支援瀏覽器與 React Native（`react-native-webrtc`）。
+`@hibira-io/chat-ui` 提供 AI 客服／代理人聊天介面（Markdown、代理步驟、真人轉接），以及 Hibira Chat API 的用戶端。0.5.0 新增語音與視訊通話：`@hibira-io/chat-ui/calls` 的 `startCall()`、`joinCall()` 會發布麥克風與鏡頭並播放其他參與者，支援瀏覽器與 React Native（`react-native-webrtc`）。0.6.0 新增引用回覆（`reply_to`）、@提及（`mentions`）、釘選（`pin`／`unpin`／`pins`）、轉傳（`forward`）與連結預覽（`links`），`<ChatThread>` 會顯示引用、連結卡片、釘選與轉傳標記，並在每則訊息旁提供回覆按鈕。
 
 ## License
 

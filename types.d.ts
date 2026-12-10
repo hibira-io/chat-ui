@@ -21,6 +21,42 @@ export interface ChatMessage {
   attachments?: ChatAttachment[];
   /** Roles that may see it (an internal note); empty or missing: everyone. */
   visible_to?: string[];
+  /** The message this one quotes, as that message is now. */
+  reply_to?: ChatQuote;
+  /** Members the message mentions. */
+  mentions?: string[];
+  /** Set while the message is pinned. */
+  pinned_at?: string;
+  pinned_by?: string;
+  /** Set on a forwarded copy: who wrote the original. */
+  forwarded?: { sender?: string; name?: string };
+  /** A preview of the first link in the text. */
+  links?: ChatLinkPreview[];
+}
+
+/** The quoted message of a reply. */
+export interface ChatQuote {
+  seq: number;
+  id?: string;
+  sender?: string;
+  name?: string;
+  /** Up to 200 characters. */
+  text?: string;
+  /** The first file's name, when the quoted message had files. */
+  attachment?: string;
+  content_type?: string;
+  /** The quoted message was deleted. */
+  deleted?: boolean;
+}
+
+/** A link preview the server read from the page. */
+export interface ChatLinkPreview {
+  url: string;
+  title?: string;
+  description?: string;
+  /** An https image. */
+  image?: string;
+  site?: string;
 }
 
 /** A file of a Chat API message. */
@@ -59,6 +95,16 @@ export interface ChatLabels {
   edited: string;
   /** Shown in place of a withdrawn message. */
   removed: string;
+  /** Reply button; the bar over the box ({name}); its close button. */
+  reply: string;
+  replyingTo: string;
+  cancelReply: string;
+  /** A quote whose message was deleted. */
+  quoteRemoved: string;
+  /** Badge on a pinned message. */
+  pinned: string;
+  /** Above a forwarded copy ({name}: who wrote the original). */
+  forwardedFrom: string;
   /** The badge on a message only some roles see. */
   internalNote: string;
   /** On a translated message: shows the original text / the translation again. */
@@ -112,7 +158,7 @@ export interface ConversationOptions {
   /** Reads the messages after seq `after` from your backend. */
   load: (after: number, signal: AbortSignal) => Promise<{ messages: ChatMessage[] } & Record<string, unknown>>;
   /** Sends the customer's message; return the stored message (or { message }). */
-  send?: (text: string) => Promise<ChatMessage | { message: ChatMessage } | unknown>;
+  send?: (text: string, extra?: Record<string, unknown>) => Promise<ChatMessage | { message: ChatMessage } | unknown>;
   /** A pusher-js instance pointed at your Hibira app. Without one it polls. */
   pusher?: unknown;
   /** The conversation's channel, e.g. "private-chat.c_123". */
@@ -133,6 +179,6 @@ export interface Conversation {
   stop(): void;
   refresh(): Promise<void>;
   added(message: ChatMessage): void;
-  send(text: string): Promise<unknown>;
+  send(text: string, extra?: Record<string, unknown>): Promise<unknown>;
   hint(event: string, data?: Record<string, unknown>): void;
 }

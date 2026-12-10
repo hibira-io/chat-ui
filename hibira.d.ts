@@ -59,6 +59,14 @@ export interface SendInput {
   name?: string;
   metadata?: Record<string, unknown>;
   attachments?: Attachment[] | { id: string }[];
+  /** The seq of a message to quote. */
+  reply_to?: number;
+  /** Members to mention (user IDs, up to 50): they are notified even when push is offline-only. */
+  mentions?: string[];
+  /** Send a copy of a message from another conversation the user is in. */
+  forward?: { conversation: string; seq: number };
+  /** false: no preview of the first link. */
+  link_preview?: boolean;
 }
 
 export interface Report {
@@ -82,6 +90,13 @@ export interface ChatClient {
   send(id: string, message: string | SendInput): Promise<{ message: ChatApiMessage; push?: { users: number; error?: string } }>;
   edit(id: string, seq: number, change: string | { text?: string; metadata?: Record<string, unknown> }): Promise<ChatApiMessage>;
   remove(id: string, seq: number): Promise<ChatApiMessage>;
+  /** Pins a message for everyone (at most 50 per conversation). */
+  pin(id: string, seq: number): Promise<ChatApiMessage>;
+  unpin(id: string, seq: number): Promise<ChatApiMessage>;
+  /** Pinned messages, newest pin first. */
+  pins(id: string, options?: Opts): Promise<ChatApiMessage[]>;
+  /** Sends a copy (text and files) of message seq of conversation from into conversation id. */
+  forward(id: string, from: string, seq: number, extra?: Omit<SendInput, 'forward'>): Promise<{ message: ChatApiMessage }>;
   react(id: string, seq: number, emoji: string, on?: boolean): Promise<ChatApiMessage>;
   report(id: string, seq: number, reason?: string): Promise<Report>;
   read(id: string, seq: number): Promise<{ read_seq: number }>;
