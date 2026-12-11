@@ -23,6 +23,10 @@ const PATHS = {
   send: ['M22 2 11 13', 'M22 2l-7 20-4-9-9-4z'],
   image: ['M3 3h18v18H3z', 'M21 15l-5-5L5 21', 'M9 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2z'],
   lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'],
+  reply: ['m9 17-5-5 5-5', 'M20 18v-2a4 4 0 0 0-4-4H4'],
+  pin: ['M12 17v5', 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'],
+  forward: ['m15 17 5-5-5-5', 'M4 18v-2a4 4 0 0 1 4-4h12'],
+  x: ['M18 6 6 18', 'm6 6 12 12'],
   paperclip: ['m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'],
 };
 
@@ -282,7 +286,45 @@ function Reactions({ reactions, me }) {
   );
 }
 
-function Bubble({ m, mine, me, animate, seen, labels, locale, origin, imageOrigins, renderName }) {
+/** The message a reply quotes; a click scrolls to it. */
+function Quote({ q, labels, renderName }) {
+  const who = renderName ? renderName({ sender: q.sender, name: q.name, seq: q.seq, text: '' }) : q.name || q.sender;
+  const text = q.deleted ? labels.quoteRemoved : q.text || (q.attachment ? '\u{1F4CE} ' + q.attachment : '');
+  return h(
+    'button',
+    {
+      type: 'button',
+      className: 'hb-chat-quote' + (q.deleted ? ' is-removed' : ''),
+      onClick: (e) => {
+        const el = e.currentTarget.closest('.hb-chat-thread')?.querySelector(`[data-seq="${q.seq}"]`);
+        el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      },
+    },
+    h('b', null, who),
+    h('span', null, text),
+  );
+}
+
+/** A preview card for the first link in a message. */
+function LinkCard({ l }) {
+  const href = safeUrl(l.url);
+  if (!href || !(l.title || l.description)) return null;
+  let host = l.site || '';
+  try {
+    host = host || new URL(href).hostname;
+  } catch {
+    /* keep the site name */
+  }
+  const img = l.image && /^https:\/\//.test(l.image) ? l.image : '';
+  return h(
+    'a',
+    { href, ...LINK, className: 'hb-chat-link' },
+    img && h('img', { src: img, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }),
+    h('span', null, h('small', null, host), l.title && h('b', null, l.title), l.description && h('em', null, l.description)),
+  );
+}
+
+function Bubble({ m, mine, me, animate, seen, labels, locale, origin, imageOrigins, renderName, onReply }) {
   const auto = isAutomatic(m);
   const removed = !!m.deleted_at;
   const [original, setOriginal] = useState(false);
@@ -296,14 +338,17 @@ function Bubble({ m, mine, me, animate, seen, labels, locale, origin, imageOrigi
   }
   return h(
     'li',
-    { className: 'hb-chat-msg ' + (mine ? 'is-mine' : 'is-theirs') + (auto ? ' is-agent' : '') + (note ? ' is-note' : '') + (removed ? ' is-removed' : ''), 'data-sender': m.sender },
+    { className: 'hb-chat-msg ' + (mine ? 'is-mine' : 'is-theirs') + (auto ? ' is-agent' : '') + (note ? ' is-note' : '') + (removed ? ' is-removed' : '') + (m.pinned_at && !removed ? ' is-pinned' : ''), 'data-sender': m.sender, 'data-seq': m.seq },
     h(
       'div',
       { className: 'hb-chat-bubble' + (done ? '' : ' is-revealing') },
+      !removed && m.forwarded && h('span', { className: 'hb-chat-forwarded' }, h(Icon, { name: 'forward', size: 12 }), format(labels.forwardedFrom, { name: m.forwarded.name || m.forwarded.sender || '' })),
+      !removed && m.reply_to && h(Quote, { q: m.reply_to, labels, renderName }),
       removed
         ? h('p', { className: 'hb-chat-removed' }, labels.removed)
         : shown && h('div', { className: 'hb-chat-md' }, blocks(parseMarkdown(shown, { origin, imageOrigins }), labels)),
       files.length > 0 && h(Attachments, { items: files, locale }),
+      !removed && Array.isArray(m.links) && m.links.slice(0, 1).map((l) => h(LinkCard, { key: l.url, l })),
     ),
     !removed && m.reactions && h(Reactions, { reactions: m.reactions, me }),
     h(
@@ -320,6 +365,8 @@ function Bubble({ m, mine, me, animate, seen, labels, locale, origin, imageOrigi
       translated &&
         h('button', { type: 'button', className: 'hb-chat-translated', 'aria-pressed': original, onClick: () => setOriginal((v) => !v) }, original ? labels.showTranslation : labels.showOriginal),
       seen && h('span', null, labels.seen),
+      m.pinned_at && !removed && h('span', { className: 'hb-chat-badge is-pinned' }, h(Icon, { name: 'pin', size: 12 }), labels.pinned),
+      onReply && !removed && m.seq > 0 && h('button', { type: 'button', className: 'hb-chat-reply', 'aria-label': labels.reply, title: labels.reply, onClick: () => onReply(m) }, h(Icon, { name: 'reply', size: 13 })),
       auto && done && !removed && !m.metadata?.handoff && h(CopyButton, { text: m.text, labels }),
     ),
   );
@@ -344,9 +391,12 @@ export function ChatThread({
   origin,
   imageOrigins,
   renderName,
+  replies = true,
 }) {
   const labels = labelsFor(locale, overrides);
   const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState(null);
+  const box = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const end = useRef(null);
@@ -370,8 +420,12 @@ export function ChatThread({
     setBusy(true);
     setError('');
     try {
-      await onSend(v);
-      if (picked === undefined) setText('');
+      if (replyTo && picked === undefined) await onSend(v, { reply_to: replyTo.seq });
+      else await onSend(v);
+      if (picked === undefined) {
+        setText('');
+        setReplyTo(null);
+      }
     } catch (err) {
       setError(err?.message ?? String(err));
     } finally {
@@ -399,6 +453,13 @@ export function ChatThread({
           origin,
           imageOrigins,
           renderName,
+          onReply:
+            canSend && replies
+              ? (msg) => {
+                  setReplyTo(msg);
+                  box.current?.focus?.();
+                }
+              : undefined,
         }),
       ),
       h('li', { ref: end, 'aria-hidden': 'true' }),
@@ -409,12 +470,26 @@ export function ChatThread({
       h(
         'form',
         { className: 'hb-chat-compose', onSubmit: send, noValidate: true },
+        replyTo &&
+          h(
+            'div',
+            { className: 'hb-chat-replying' },
+            h(Icon, { name: 'reply', size: 13 }),
+            h('span', null, h('b', null, format(labels.replyingTo, { name: renderName ? renderName(replyTo) : replyTo.name || replyTo.sender })), h('span', null, replyTo.text)),
+            h('button', { type: 'button', 'aria-label': labels.cancelReply, title: labels.cancelReply, onClick: () => setReplyTo(null) }, h(Icon, { name: 'x', size: 13 })),
+          ),
         h('textarea', {
+          ref: box,
           rows: 2,
           value: text,
           onChange: (e) => setText(e.target.value),
           onKeyDown: (e) => {
             // Enter sends; Shift+Enter starts a new line (not while composing CJK text).
+            if (e.key === 'Escape' && replyTo) {
+              e.preventDefault();
+              setReplyTo(null);
+              return;
+            }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
               e.preventDefault();
               void send();
@@ -448,7 +523,7 @@ const noop = () => () => {};
 /** ChatThread wired to a conversation from createConversation(). */
 export function Chat({ conversation, ...props }) {
   const state = useConversation(conversation);
-  return h(ChatThread, { messages: state.messages, typing: state.typing, step: state.step, onSend: conversation ? (t) => conversation.send(t) : undefined, ...props });
+  return h(ChatThread, { messages: state.messages, typing: state.typing, step: state.step, onSend: conversation ? (t, extra) => conversation.send(t, extra) : undefined, ...props });
 }
 
 /** A Hibira Chat API conversation (createChatClient) for <Chat>, made once per client, id and pusher. */

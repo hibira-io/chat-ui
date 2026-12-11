@@ -100,3 +100,32 @@ test('a translated message offers its original', () => {
   assert.match(out, /<button type="button" class="hb-chat-translated" aria-pressed="false">顯示原文<\/button>/);
   assert.doesNotMatch(render(h(ChatThread, { messages: [{ seq: 1, sender: 'bo', text: 'hi' }] })), /hb-chat-translated/);
 });
+
+test('a reply shows its quote, a link preview, pinned and forwarded marks', () => {
+  const out = render(
+    h(ChatThread, {
+      locale: 'en',
+      onSend: async () => {},
+      messages: [
+        { seq: 1, sender: 'bob', name: 'Bob', text: 'Gate 4?' },
+        {
+          seq: 2,
+          sender: 'customer',
+          text: 'Yes, see https://example.com',
+          reply_to: { seq: 1, sender: 'bob', name: 'Bob', text: 'Gate 4?' },
+          links: [{ url: 'https://example.com', title: 'Example', description: 'A page', image: 'http://insecure/x.png' }],
+          pinned_at: '2026-12-10T00:00:00Z',
+        },
+        { seq: 3, sender: 'bob', name: 'Bob', text: 'fwd', forwarded: { name: 'Ann' } },
+        { seq: 4, sender: 'bob', name: 'Bob', text: 'quote gone', reply_to: { seq: 9, deleted: true } },
+      ],
+    }),
+  );
+  assert.match(out, /class="hb-chat-quote"><b>Bob<\/b><span>Gate 4\?<\/span>/);
+  assert.match(out, /class="hb-chat-link"/);
+  assert.doesNotMatch(out, /insecure/);
+  assert.match(out, /Pinned/);
+  assert.match(out, /Forwarded from Ann/);
+  assert.match(out, /The original message was deleted\./);
+  assert.match(out, /aria-label="Reply"/);
+});

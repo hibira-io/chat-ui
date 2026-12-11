@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- Replies, mentions, pins, forwards and link previews (Hibira Chat API):
+  `send()` takes `reply_to`, `mentions`, `forward` and `link_preview`; the
+  client gains `pin()`, `unpin()`, `pins()` and `forward()`. Messages carry
+  `reply_to`, `mentions`, `pinned_at`, `forwarded` and `links`.
+- `<ChatThread>` shows the quote of a reply (click to scroll to it), a
+  preview card for the first link, "Pinned" and "Forwarded from" marks, and
+  a reply button on each message; `onSend(text, { reply_to })`. New labels
+  `reply`, `replyingTo`, `cancelReply`, `quoteRemoved`, `pinned`,
+  `forwardedFrom` in all seven languages.
+- `createConversation().send(text, extra)` passes `extra` to your `send`.
+
 ## 0.5.0
 
 - Voice and video calls (Hibira Chat API): `@hibira-io/chat-ui/calls` with

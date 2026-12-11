@@ -126,3 +126,21 @@ test('languages and translations', async () => {
   assert.equal(inLanguage(m, 'ko'), m);
   assert.equal(inLanguage({ ...m, deleted_at: 'x' }, 'ja').text, 'hi');
 });
+
+test('pins, forwards and replies use the message routes', async () => {
+  const f = fakeFetch({
+    'POST /apps/a1/chat/me/conversations/trip/messages/3/pin': [200, { message: { seq: 3, pinned_at: 'now' } }],
+    'DELETE /apps/a1/chat/me/conversations/trip/messages/3/pin': [200, { message: { seq: 3 } }],
+    'GET /apps/a1/chat/me/conversations/trip/pins': [200, { messages: [{ seq: 3 }] }],
+    'POST /apps/a1/chat/me/conversations/trip/messages': [201, { message: { seq: 9 } }],
+  });
+  const c = createChatClient({ appId: 'a1', token: tok({ sub: 'ann' }), fetch: f });
+  assert.equal((await c.pin('trip', 3)).pinned_at, 'now');
+  await c.unpin('trip', 3);
+  assert.equal(f.calls[1].method, 'DELETE');
+  assert.deepEqual((await c.pins('trip')).map((m) => m.seq), [3]);
+  await c.forward('trip', 'other', 5);
+  assert.deepEqual(f.calls[3].body, { forward: { conversation: 'other', seq: 5 } });
+  await c.send('trip', { text: 'yes', reply_to: 3, mentions: ['bob'] });
+  assert.deepEqual(f.calls[4].body, { text: 'yes', reply_to: 3, mentions: ['bob'] });
+});

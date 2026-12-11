@@ -164,9 +164,9 @@ export function createConversation(options) {
   }
 
   /** Sends through options.send and adds the message it returns. */
-  async function send(text) {
+  async function send(text, extra) {
     if (!options.send) throw new Error('createConversation() has no send(text) function.');
-    const out = await options.send(text);
+    const out = await (extra === undefined ? options.send(text) : options.send(text, extra));
     added(out?.message ?? out);
     return out;
   }

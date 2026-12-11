@@ -10,7 +10,10 @@ export interface ChatThreadProps {
   typing?: boolean;
   step?: AgentStep;
   /** Sends a message; reject with an Error to show its message. Without it there is no reply box. */
-  onSend?: (text: string) => Promise<unknown>;
+  /** Sends a message; extra carries reply_to when the user replies to one. */
+  onSend?: (text: string, extra?: { reply_to?: number }) => Promise<unknown>;
+  /** Show a reply button on each message (default true while onSend is set). */
+  replies?: boolean;
   /** The sender value of the person using this page (default "customer"). */
   me?: string;
   /** en, zh-TW, zh-CN, ja, ko, th or vi (others fall back to English). */
