@@ -42,7 +42,8 @@ export function clientId() {
  */
 export function createChatClient(options) {
   if (!options?.baseUrl) throw new TypeError('createChatClient() needs a baseUrl, such as "/api/chat".');
-  const base = options.baseUrl.replace(/\/+$/, '');
+  let base = String(options.baseUrl);
+  while (base.endsWith('/')) base = base.slice(0, -1);
   const f = options.fetch ?? globalThis.fetch?.bind(globalThis);
   if (!f) throw new TypeError('createChatClient() needs fetch.');
   const limit = options.limit ?? 100;
