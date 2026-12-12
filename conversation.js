@@ -26,6 +26,16 @@ export function mergeMessages(list, page) {
 
 export const lastSeq = (list) => (list.length ? list[list.length - 1].seq : 0);
 
+/**
+ * Events that change messages a page already has (PROTOCOL.md v1.1). Their
+ * data carries the conversation's `rev` after the change; a page whose rev
+ * is behind reads the changes. Any other event with a newer `rev` does too.
+ */
+export const CHANGE_EVENTS = Object.freeze(['message.updated', 'message.deleted', 'reaction']);
+
+/** The highest `rev` among messages, or `floor`. */
+export const maxRev = (list, floor = 0) => list.reduce((r, m) => (typeof m?.rev === 'number' && m.rev > r ? m.rev : r), floor);
+
 /** An automatic reply (your agent marks it in metadata). */
 export const isAutomatic = (m) => !!m?.metadata?.assistant;
 
@@ -46,7 +56,7 @@ export function createConversation(options) {
   const me = options.me ?? 'customer';
   const pollMs = options.pollMs ?? POLL_MS;
   const livePollMs = options.livePollMs ?? POLL_LIVE_MS;
-  let state = { messages: [], loading: true, error: null, typing: false, step: undefined, extra: {} };
+  let state = { messages: [], rev: 0, loading: true, error: null, typing: false, step: undefined, extra: {} };
   const listeners = new Set();
   let timer = null;
   let typingTimer = null;
@@ -78,16 +88,18 @@ export function createConversation(options) {
 
   function onHint(event, data) {
     const d = data && typeof data === 'object' ? data : {};
+    const newer = typeof d.rev === 'number' && d.rev > state.rev;
     if (event === 'typing') {
       if (d.from !== me) setTyping(true, typeof d.step === 'string' ? d.step : undefined);
       return;
     }
     if (event === 'message') {
       if (d.from !== me) setTyping(false);
-      if (typeof d.seq === 'number' && d.seq <= lastSeq(state.messages)) return;
+      if (typeof d.seq === 'number' && d.seq <= lastSeq(state.messages) && !newer) return;
       void refresh();
       return;
     }
+    if (newer) void refresh();
     options.onEvent?.(event, d);
   }
 
@@ -103,9 +115,14 @@ export function createConversation(options) {
         again = false;
         abort = new AbortController();
         try {
-          const { messages = [], ...extra } = await options.load(lastSeq(state.messages), abort.signal);
+          const { messages = [], changes = [], rev, ...extra } = await options.load(lastSeq(state.messages), abort.signal, { rev: state.rev });
           if (stopped) return;
-          set({ messages: mergeMessages(state.messages, messages), extra: { ...state.extra, ...extra }, error: null, loading: false });
+          // Changes replace the copies the page has (same seq); new
+          // messages come after them so a message edited since it was read
+          // shows its latest text.
+          const merged = mergeMessages(mergeMessages(state.messages, changes), messages);
+          const next = typeof rev === 'number' && rev > state.rev ? rev : maxRev(merged, state.rev);
+          set({ messages: merged, rev: next, extra: { ...state.extra, ...extra }, error: null, loading: false });
         } catch (err) {
           if (stopped || err?.name === 'AbortError') return;
           set({ error: err, loading: false });
@@ -158,7 +175,10 @@ export function createConversation(options) {
     unbind = [];
   }
 
-  /** Adds a message the page just sent (the server's copy). */
+  /**
+   * Adds a message the page just sent or changed (the server's copy). Its
+   * rev is not taken as the page's: changes before it may still be unread.
+   */
   function added(message) {
     if (message && typeof message.seq === 'number') set({ messages: mergeMessages(state.messages, [message]) });
   }

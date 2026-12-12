@@ -69,3 +69,74 @@ a spinner. Send only steps your agent really takes:
 
 Other step names show as plain typing unless you add labels for them
 (`labels.steps`).
+
+## v1.1: changes, recovery and customer-managed backends
+
+v1.1 adds what a page needs to recover **edits, deletions and reactions**
+it missed, and the routes a full chat backend serves. Everything is
+optional and backward compatible: a v1 backend keeps working with a v1.1
+page, and a v1 page ignores the new fields.
+
+The full HTTP contract is [spec/openapi.yaml](spec/openapi.yaml); the data
+model, delivery guarantees and security rules are in [spec/](spec/README.md).
+
+### Revisions
+
+Every conversation has a `rev`: a number that goes up by at least one on
+every change to it (a new message, an edit, a delete, a reaction). Each
+message carries the `rev` of its last change.
+
+```json
+{ "id": "01J…", "seq": 7, "rev": 12, "sender": "42", "text": "Fixed typo",
+  "edited_at": "2026-12-12T03:00:00Z", "deleted_at": null,
+  "reactions": { "👍": ["42", "7"] }, "reply_to": 5 }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `rev` | The conversation's revision when this message last changed. |
+| `edited_at` / `deleted_at` | When the text was changed / the message withdrawn. A deleted message keeps its `seq` with empty `text`. |
+| `reactions` | Emoji → user IDs, in the order they reacted. |
+| `reply_to` | The `seq` of the message this one quotes. |
+| `client_id` | The sender's idempotency key (see Sending). |
+
+### Loading
+
+`load(after, signal, { rev })` now also gets the page's `rev`. Return:
+
+```json
+{ "messages": [ … seq > after, oldest first … ],
+  "changes":  [ … messages with seq <= after and rev > since … ],
+  "rev": 14, "has_more": false }
+```
+
+The page replaces its copy of each message in `changes` and keeps `rev`.
+If `changes` had to be cut short, return the `rev` of the last change
+included, so the next load continues from there.
+
+### Change hints
+
+| Event | Data | Sent when |
+| --- | --- | --- |
+| `message` | `{ "seq": 7, "from": "42", "rev": 12 }` | A message was stored (v1 plus `rev`). |
+| `message.updated` | `{ "seq": 7, "rev": 13 }` | A message's text or metadata changed. |
+| `message.deleted` | `{ "seq": 7, "rev": 14 }` | A message was withdrawn. |
+| `reaction` | `{ "seq": 7, "rev": 15 }` | A reaction was added or removed. |
+| `read` | `{ "user": "42", "seq": 7 }` | A member read up to `seq`. |
+| `member.removed` | `{ "user": "42" }` | A member left or was removed. The backend also stops authorizing them (see spec/README.md "Revoked access"). |
+
+A page that receives any event whose `rev` is newer than its own loads.
+Hints never carry message text, names or attachments.
+
+### Sending
+
+Send `client_id` (a UUID made by the page) with each message. A backend
+that already stored a message with the same sender and `client_id` returns
+that message again with status 200 instead of storing a second one, so a
+retry after a timeout never doubles a message.
+
+### Per-user channel
+
+Conversation lists update through `private-chat-user.{userId}`:
+`conversation` `{ "id": "…", "rev": 14 }` when a conversation the user is in
+changes, and `conversation.removed` `{ "id": "…" }` when they lose access.

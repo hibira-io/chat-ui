@@ -1,0 +1,350 @@
+openapi: 3.1.0
+info:
+  title: Hibira customer-managed chat backend
+  version: "1.1"
+  description: |
+    The routes a customer-managed Hibira Chat backend serves from the
+    customer's own application (spec/README.md). Paths are relative to the
+    package's configurable prefix (default `/api/chat`). Authentication is the
+    application's own (session cookie, bearer token, …); every route acts as
+    the signed-in user.
+  license:
+    name: MIT
+servers:
+  - url: /api/chat
+security:
+  - appAuth: []
+components:
+  securitySchemes:
+    appAuth:
+      type: http
+      scheme: bearer
+      description: Or a session cookie with CSRF, whatever the app uses.
+  parameters:
+    conversation:
+      name: conversation
+      in: path
+      required: true
+      schema: { type: string }
+    seq:
+      name: seq
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid, unauthenticated, forbidden, not_found, conflict, too_large, rate_limited, error]
+            message: { type: string }
+            details: { type: object }
+    User:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, maxLength: 64 }
+        name: { type: string }
+        avatar_url: { type: [string, 'null'] }
+    Member:
+      type: object
+      required: [user_id, role]
+      properties:
+        user_id: { type: string }
+        role: { type: string, enum: [owner, admin, member] }
+        name: { type: string }
+        last_read_seq: { type: integer }
+        joined_at: { type: string, format: date-time }
+    Conversation:
+      type: object
+      required: [id, type, last_seq, rev, unread]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [direct, group] }
+        title: { type: [string, 'null'] }
+        visibility: { type: string, enum: [private, public] }
+        metadata: { type: [object, 'null'] }
+        last_seq: { type: integer }
+        rev: { type: integer }
+        unread: { type: integer }
+        last_read_seq: { type: integer }
+        last_message_at: { type: [string, 'null'], format: date-time }
+        muted: { type: boolean }
+        archived: { type: boolean }
+        role: { type: string, enum: [owner, admin, member] }
+        channel: { type: string, description: 'e.g. private-chat.{id}' }
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/Member' }
+    Attachment:
+      type: object
+      required: [id, name, mime, size]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        mime: { type: string }
+        size: { type: integer }
+        url: { type: string, description: Authorized or short-lived signed URL. }
+    Message:
+      type: object
+      required: [id, seq, rev, sender, kind, text, created_at]
+      properties:
+        id: { type: string }
+        seq: { type: integer }
+        rev: { type: integer }
+        sender: { type: [string, 'null'], description: User ID; null for system messages. }
+        name: { type: string }
+        kind: { type: string, enum: [text, system] }
+        text: { type: string, description: Markdown. Empty when deleted. }
+        metadata: { type: [object, 'null'] }
+        reply_to: { type: [integer, 'null'] }
+        client_id: { type: [string, 'null'] }
+        reactions:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
+        attachments:
+          type: array
+          items: { $ref: '#/components/schemas/Attachment' }
+        mentions: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+        edited_at: { type: [string, 'null'], format: date-time }
+        deleted_at: { type: [string, 'null'], format: date-time }
+paths:
+  /me:
+    get:
+      summary: The signed-in user, as the identity resolver sees them.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  user_channel: { type: string, description: 'private-chat-user.{id}' }
+        '401': { $ref: '#/components/responses/Error' }
+  /conversations:
+    get:
+      summary: The signed-in user's conversations, latest activity first.
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 100, default: 50 } }
+        - { name: archived, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations]
+                properties:
+                  conversations: { type: array, items: { $ref: '#/components/schemas/Conversation' } }
+                  next_cursor: { type: [string, 'null'] }
+    post:
+      summary: Start a conversation. A direct conversation with the same person is returned, not created twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, members]
+              properties:
+                type: { type: string, enum: [direct, group] }
+                members: { type: array, items: { type: string }, description: Other user IDs (the creator is added as owner). }
+                title: { type: string }
+                visibility: { type: string, enum: [private, public] }
+                metadata: { type: object }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { conversation: { $ref: '#/components/schemas/Conversation' } } } } } }
+        '200': { description: Existing direct conversation, content: { application/json: { schema: { type: object, properties: { conversation: { $ref: '#/components/schemas/Conversation' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /conversations/{conversation}:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    get:
+      summary: One conversation with its members. 404 for non-members.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { conversation: { $ref: '#/components/schemas/Conversation' } } } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Change title/metadata (owner/admin), or this member's mute/archive.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                metadata: { type: object }
+                muted_until: { type: [string, 'null'], format: date-time }
+                archived: { type: boolean }
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Error' }
+  /conversations/{conversation}/members:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    get:
+      summary: Current members.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { members: { type: array, items: { $ref: '#/components/schemas/Member' } } } } } } }
+    post:
+      summary: Add a member (owner/admin of a group).
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [user_id], properties: { user_id: { type: string }, role: { type: string, enum: [admin, member] } } }
+      responses:
+        '201': { description: Added }
+        '403': { $ref: '#/components/responses/Error' }
+  /conversations/{conversation}/members/{user}:
+    parameters:
+      - { $ref: '#/components/parameters/conversation' }
+      - { name: user, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Remove a member (owner/admin), or leave (yourself). Revokes API and channel access at once.
+      responses:
+        '204': { description: Removed }
+        '403': { $ref: '#/components/responses/Error' }
+  /conversations/{conversation}/messages:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    get:
+      summary: Sync (after + since_rev) or history (before).
+      description: |
+        Sync: messages with seq > after (oldest first, up to limit) and
+        `changes`: messages with seq <= after and rev > since_rev. `rev` is the
+        revision the response is complete up to. History: the `limit`
+        messages before `before`, oldest first.
+      parameters:
+        - { name: after, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: since_rev, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: before, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 100, default: 50 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, rev]
+                properties:
+                  messages: { type: array, items: { $ref: '#/components/schemas/Message' } }
+                  changes: { type: array, items: { $ref: '#/components/schemas/Message' } }
+                  rev: { type: integer }
+                  last_seq: { type: integer }
+                  has_more: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      summary: Send. Same sender + client_id returns the stored message with 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 4000 }
+                client_id: { type: string, maxLength: 64 }
+                reply_to: { type: integer }
+                metadata: { type: object }
+                attachments: { type: array, items: { type: string }, description: IDs from POST …/attachments. }
+      responses:
+        '201': { description: Stored, content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } } }
+        '200': { description: Replay of an earlier send with this client_id }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /conversations/{conversation}/messages/{seq}:
+    parameters:
+      - { $ref: '#/components/parameters/conversation' }
+      - { $ref: '#/components/parameters/seq' }
+    patch:
+      summary: Edit your own message.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 }, metadata: { type: object } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Withdraw (sender, or owner/admin). Keeps seq; clears text, metadata, reactions, attachments.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  /conversations/{conversation}/messages/{seq}/reactions:
+    parameters:
+      - { $ref: '#/components/parameters/conversation' }
+      - { $ref: '#/components/parameters/seq' }
+    post:
+      summary: Add a reaction (idempotent).
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [emoji], properties: { emoji: { type: string, maxLength: 32 } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } } }
+    delete:
+      summary: Remove your reaction (idempotent).
+      parameters:
+        - { name: emoji, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /conversations/{conversation}/read:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    post:
+      summary: Mark read up to seq (never moves backwards).
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [seq], properties: { seq: { type: integer } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { last_read_seq: { type: integer }, unread: { type: integer } } } } } }
+  /conversations/{conversation}/typing:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    post:
+      summary: Send an ephemeral typing hint (not stored, not via outbox).
+      responses:
+        '204': { description: Sent }
+  /conversations/{conversation}/search:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    get:
+      summary: Search this conversation's messages (Extended).
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { messages: { type: array, items: { $ref: '#/components/schemas/Message' } } } } } } }
+  /conversations/{conversation}/attachments:
+    parameters: [{ $ref: '#/components/parameters/conversation' }]
+    post:
+      summary: Upload a file to the app's storage (Extended).
+      requestBody:
+        content:
+          multipart/form-data:
+            schema: { type: object, properties: { file: { type: string, format: binary } } }
+      responses:
+        '201': { description: Uploaded, content: { application/json: { schema: { type: object, properties: { attachment: { $ref: '#/components/schemas/Attachment' } } } } } }
+        '413': { $ref: '#/components/responses/Error' }
+  /attachments/{attachment}:
+    get:
+      summary: Download, for members of the attachment's conversation only.
+      parameters:
+        - { name: attachment, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The file }
+        '404': { $ref: '#/components/responses/Error' }

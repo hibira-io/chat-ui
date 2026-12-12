@@ -3,6 +3,10 @@ export interface ChatMessage {
   id?: string;
   /** Position in the conversation, increasing by one per message. */
   seq: number;
+  /** The conversation's revision at this message's last change (PROTOCOL.md v1.1). */
+  rev?: number;
+  /** The sender's idempotency key. */
+  client_id?: string | null;
   /** Who wrote it: "customer" for the person using the chat, anything else for your side. */
   sender: string;
   name?: string;
@@ -144,6 +148,8 @@ export type Block =
 
 export interface ConversationState {
   messages: ChatMessage[];
+  /** The conversation revision the page has caught up to (0 with a v1 backend). */
+  rev: number;
   loading: boolean;
   error: unknown;
   /** The other side is writing. */
@@ -156,7 +162,11 @@ export interface ConversationState {
 
 export interface ConversationOptions {
   /** Reads the messages after seq `after` from your backend. */
-  load: (after: number, signal: AbortSignal) => Promise<{ messages: ChatMessage[] } & Record<string, unknown>>;
+  load: (
+    after: number,
+    signal: AbortSignal,
+    cursor: { rev: number },
+  ) => Promise<{ messages: ChatMessage[]; changes?: ChatMessage[]; rev?: number } & Record<string, unknown>>;
   /** Sends the customer's message; return the stored message (or { message }). */
   send?: (text: string, extra?: Record<string, unknown>) => Promise<ChatMessage | { message: ChatMessage } | unknown>;
   /** A pusher-js instance pointed at your Hibira app. Without one it polls. */
