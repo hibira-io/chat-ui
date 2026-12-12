@@ -130,6 +130,13 @@ conversation IDs are globally unique ULIDs.
 - Messages are ordered by `seq` (gap-free per conversation, starts at 1).
 - `after` + `since_rev` for sync, `before` for history; `limit` ≤ 100.
 - Conversation lists use an opaque `cursor` and order by last activity.
+- `GET …/messages` with neither `after` nor `before` means `after=0`.
+- Sending a message moves the sender's `last_read_seq` to that message, so
+  your own messages never count as unread.
+- A direct conversation is unique per tenant and pair: store one
+  `direct_key` (for example a hash of the tenant and the sorted user IDs) in
+  a single unique column. A composite unique index with a nullable
+  `tenant_id` does not stop duplicates on most databases.
 
 ## Content and data protection
 
