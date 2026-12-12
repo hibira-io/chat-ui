@@ -78,6 +78,35 @@ conversation.start();
 
 `parseMarkdown(text, { origin, imageOrigins })` returns a plain block tree you can render with anything.
 
+## Your own backend (customer-managed chat)
+
+Keep every message in your own database and serve it from your own routes;
+Hibira only carries the "something changed" hints. Backend packages such as
+`hibira-io/laravel` (`HIBIRA_CHAT_DRIVER=local`) serve the routes in
+[spec/openapi.yaml](spec/openapi.yaml); any backend that passes the
+[conformance suite](spec/conformance/) works.
+
+```js
+import { createChatClient, createConversation } from '@hibira-io/chat-ui';
+
+const chat = createChatClient({
+  baseUrl: '/api/chat',
+  headers: () => ({ 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }),
+});
+const { channel, load, send } = chat.forConversation(conversationId);
+const conversation = createConversation({ pusher, channel, me: String(userId), load, send });
+conversation.start();
+await chat.edit(conversationId, 7, 'Fixed');   // others catch up through rev
+```
+
+Edits, deletes and reactions that a page missed while offline come back on
+its next load (`changes` + `rev`, PROTOCOL.md v1.1). Test your own backend:
+
+```sh
+CHAT_BASE_URL=http://127.0.0.1:8000/api/chat CHAT_TOKEN_A=… CHAT_TOKEN_B=… CHAT_TOKEN_C=… \
+  npx -y @hibira-io/chat-ui hibira-chat-conformance
+```
+
 ## Hibira Chat API
 
 With the [Hibira Chat API](https://hibira.io) Hibira stores the messages, so
@@ -228,6 +257,8 @@ Dark mode follows `prefers-color-scheme`, or set `data-theme="dark"` / `"light"`
 - Treat replies from your agent as untrusted text, like any customer message.
 
 ## 中文摘要
+
+**客戶自管聊天（0.7.0）**：`createChatClient({ baseUrl })` 直接讀寫你自己後端的聊天路由（規格見 spec/），訊息只存在你的資料庫，Hibira 頻道只傳 seq/rev 提示；離線時錯過的編輯、刪除、表情回應，下次載入就會補齊。
 
 `@hibira-io/chat-ui` 提供 AI 客服／代理人聊天介面（Markdown、代理步驟、真人轉接），以及 Hibira Chat API 的用戶端。0.5.0 新增語音與視訊通話：`@hibira-io/chat-ui/calls` 的 `startCall()`、`joinCall()` 會發布麥克風與鏡頭並播放其他參與者，支援瀏覽器與 React Native（`react-native-webrtc`）。0.6.0 新增引用回覆（`reply_to`）、@提及（`mentions`）、釘選（`pin`／`unpin`／`pins`）、轉傳（`forward`）與連結預覽（`links`），`<ChatThread>` 會顯示引用、連結卡片、釘選與轉傳標記，並在每則訊息旁提供回覆按鈕。
 

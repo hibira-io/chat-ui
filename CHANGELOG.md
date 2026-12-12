@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+- Customer-managed chat (PROTOCOL.md v1.1, spec/): messages stay in your
+  own database and are read from your own routes. New
+  `@hibira-io/chat-ui/rest` (also from the main entry): `createChatClient({
+  baseUrl })` for the routes in spec/openapi.yaml, with `forConversation(id)`
+  giving `load`/`send` for `createConversation()`.
+- `createConversation()` keeps the conversation's `rev`, passes it to
+  `load(after, signal, { rev })` and applies `changes` it returns, so edits,
+  deletes and reactions missed while offline show up on the next load. Any
+  hint with a newer `rev` (`message.updated`, `message.deleted`,
+  `reaction`, ...) triggers a load. v1 backends are unaffected.
+- `spec/`: shared specification for customer-managed backends (OpenAPI,
+  logical schema, delivery guarantees, security rules) and a black-box
+  conformance suite (`hibira-chat-conformance`) every backend package runs.
+
 ## 0.6.0
 
 - Replies, mentions, pins, forwards and link previews (Hibira Chat API):
