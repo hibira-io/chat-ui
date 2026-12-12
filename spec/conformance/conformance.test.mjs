@@ -123,6 +123,14 @@ test('a retried send with the same client_id stores one message', { skip }, asyn
   assert.equal(sync.data.messages.filter((m) => m.client_id === client_id).length, 1);
 });
 
+test('the same client_id sent in parallel stores one message', { skip }, async () => {
+  const client_id = uid();
+  const res = await Promise.all(Array.from({ length: 6 }, () => api('A', 'POST', `/conversations/${direct.id}/messages`, { text: 'race', client_id })));
+  res.forEach((r) => assert.ok([200, 201].includes(r.status), JSON.stringify(r.data)));
+  assert.equal(new Set(res.map((r) => r.data.message.id)).size, 1);
+  assert.equal(res.filter((r) => r.status === 201).length, 1);
+});
+
 test('concurrent sends get distinct, gap-free seqs', { skip }, async () => {
   const start = (await api('A', 'GET', `/conversations/${direct.id}`)).data.conversation.last_seq;
   const n = 20;
